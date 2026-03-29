@@ -9,11 +9,10 @@ import (
 
 	"orders-service/internal/adapters/http/handlers"
 	"orders-service/internal/adapters/http/router"
+	rabbitmqadapter "orders-service/internal/adapters/messaging/rabbitmq"
 	mongoadapter "orders-service/internal/adapters/persistence/mongo"
-	"orders-service/internal/application/ports"
 	"orders-service/internal/application/usecases"
 	"orders-service/internal/config"
-	"orders-service/internal/domain/order"
 
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -23,6 +22,7 @@ import (
 type App struct {
 	httpServer *http.Server
 	mongo      *mongo.Client
+	rabbitMQ   *rabbitmqadapter.Publisher
 }
 
 func New(cfg config.Config) (*App, error) {
@@ -40,7 +40,12 @@ func New(cfg config.Config) (*App, error) {
 	}
 
 	repo := mongoadapter.NewOrderRepository(mongoClient, cfg.MongoDBName)
-	publisher := &noopEventPublisher{}
+	publisher, err := rabbitmqadapter.NewPublisher(cfg.RabbitMQURL, cfg.RabbitMQExchange, cfg.RabbitMQQueue, cfg.RabbitMQRoutingKey)
+	if err != nil {
+		_ = mongoClient.Disconnect(context.Background())
+		return nil, fmt.Errorf("init rabbitmq publisher: %w", err)
+	}
+
 	service := usecases.NewOrderService(repo, publisher, time.Now)
 	orderHandler := handlers.NewOrderHandler(service)
 
@@ -51,7 +56,7 @@ func New(cfg config.Config) (*App, error) {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	return &App{httpServer: server, mongo: mongoClient}, nil
+	return &App{httpServer: server, mongo: mongoClient, rabbitMQ: publisher}, nil
 }
 
 func (a *App) Run(ctx context.Context) error {
@@ -69,6 +74,8 @@ func (a *App) Run(ctx context.Context) error {
 		defer cancel()
 		shutdownErr := a.httpServer.Shutdown(shutdownCtx)
 
+		rabbitErr := a.rabbitMQ.Close()
+
 		disconnectCtx, disconnectCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer disconnectCancel()
 		disconnectErr := a.mongo.Disconnect(disconnectCtx)
@@ -76,16 +83,11 @@ func (a *App) Run(ctx context.Context) error {
 		if shutdownErr != nil {
 			return shutdownErr
 		}
+		if rabbitErr != nil {
+			return rabbitErr
+		}
 		return disconnectErr
 	case err := <-errCh:
 		return err
 	}
-}
-
-type noopEventPublisher struct{}
-
-var _ ports.EventPublisher = (*noopEventPublisher)(nil)
-
-func (p *noopEventPublisher) PublishOrderStatusChanged(_ context.Context, _ order.StatusChangedEvent) error {
-	return nil
 }
