@@ -2,27 +2,44 @@ package bootstrap
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
-	"sync"
 	"time"
 
 	"orders-service/internal/adapters/http/handlers"
 	"orders-service/internal/adapters/http/router"
+	mongoadapter "orders-service/internal/adapters/persistence/mongo"
 	"orders-service/internal/application/ports"
 	"orders-service/internal/application/usecases"
 	"orders-service/internal/config"
 	"orders-service/internal/domain/order"
+
+	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.mongodb.org/mongo-driver/mongo/readpref"
 )
 
 type App struct {
 	httpServer *http.Server
+	mongo      *mongo.Client
 }
 
-func New(cfg config.Config) *App {
-	repo := newInMemoryOrderRepository()
+func New(cfg config.Config) (*App, error) {
+	connectCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	mongoClient, err := mongo.Connect(connectCtx, options.Client().ApplyURI(cfg.MongoURI))
+	if err != nil {
+		return nil, fmt.Errorf("connect mongo: %w", err)
+	}
+
+	if err := mongoClient.Ping(connectCtx, readpref.Primary()); err != nil {
+		_ = mongoClient.Disconnect(context.Background())
+		return nil, fmt.Errorf("ping mongo: %w", err)
+	}
+
+	repo := mongoadapter.NewOrderRepository(mongoClient, cfg.MongoDBName)
 	publisher := &noopEventPublisher{}
 	service := usecases.NewOrderService(repo, publisher, time.Now)
 	orderHandler := handlers.NewOrderHandler(service)
@@ -34,7 +51,7 @@ func New(cfg config.Config) *App {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	return &App{httpServer: server}
+	return &App{httpServer: server, mongo: mongoClient}, nil
 }
 
 func (a *App) Run(ctx context.Context) error {
@@ -50,56 +67,19 @@ func (a *App) Run(ctx context.Context) error {
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		return a.httpServer.Shutdown(shutdownCtx)
+		shutdownErr := a.httpServer.Shutdown(shutdownCtx)
+
+		disconnectCtx, disconnectCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer disconnectCancel()
+		disconnectErr := a.mongo.Disconnect(disconnectCtx)
+
+		if shutdownErr != nil {
+			return shutdownErr
+		}
+		return disconnectErr
 	case err := <-errCh:
 		return err
 	}
-}
-
-type inMemoryOrderRepository struct {
-	mu   sync.RWMutex
-	data map[string]*order.Order
-}
-
-func newInMemoryOrderRepository() *inMemoryOrderRepository {
-	return &inMemoryOrderRepository{data: make(map[string]*order.Order)}
-}
-
-func (r *inMemoryOrderRepository) Create(_ context.Context, entity *order.Order) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if entity.ID == "" {
-		entity.ID = newObjectIDHex()
-	}
-	r.data[entity.ID] = cloneOrder(entity)
-	return nil
-}
-
-func (r *inMemoryOrderRepository) GetByID(_ context.Context, id string) (*order.Order, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	entity, ok := r.data[id]
-	if !ok {
-		return nil, nil
-	}
-	return cloneOrder(entity), nil
-}
-
-func (r *inMemoryOrderRepository) UpdateStatus(_ context.Context, id string, newStatus order.Status, updatedAt time.Time) (*order.Order, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	entity, ok := r.data[id]
-	if !ok {
-		return nil, nil
-	}
-
-	entity.Status = newStatus
-	entity.UpdatedAt = updatedAt
-	r.data[id] = entity
-	return cloneOrder(entity), nil
 }
 
 type noopEventPublisher struct{}
@@ -108,31 +88,4 @@ var _ ports.EventPublisher = (*noopEventPublisher)(nil)
 
 func (p *noopEventPublisher) PublishOrderStatusChanged(_ context.Context, _ order.StatusChangedEvent) error {
 	return nil
-}
-
-func newObjectIDHex() string {
-	buf := make([]byte, 12)
-	if _, err := rand.Read(buf); err != nil {
-		now := time.Now().UTC().UnixNano()
-		fallback := make([]byte, 12)
-		for i := range fallback {
-			shift := uint((i % 8) * 8)
-			fallback[i] = byte(now >> shift)
-		}
-		return hex.EncodeToString(fallback)
-	}
-	return hex.EncodeToString(buf)
-}
-
-func cloneOrder(entity *order.Order) *order.Order {
-	if entity == nil {
-		return nil
-	}
-
-	items := make([]order.Item, len(entity.Items))
-	copy(items, entity.Items)
-
-	copyEntity := *entity
-	copyEntity.Items = items
-	return &copyEntity
 }

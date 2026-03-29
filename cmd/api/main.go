@@ -13,7 +13,11 @@ import (
 
 func main() {
 	cfg := config.Load()
-	app := bootstrap.New(cfg)
+	app, err := bootstrap.New(cfg)
+	if err != nil {
+		log.Printf("failed to bootstrap application: %v", err)
+		os.Exit(1)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
