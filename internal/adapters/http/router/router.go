@@ -4,11 +4,12 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"orders-service/internal/adapters/http/handlers"
+	"orders-service/internal/adapters/http/middleware"
 )
 
 func New(orderHandler *handlers.OrderHandler) *gin.Engine {
 	engine := gin.New()
-	engine.Use(gin.Logger(), gin.Recovery())
+	engine.Use(middleware.RequestID(), middleware.StructuredLogger(), gin.Recovery())
 
 	healthHandler := handlers.NewHealthHandler()
 	engine.GET("/health", healthHandler.Handle)
