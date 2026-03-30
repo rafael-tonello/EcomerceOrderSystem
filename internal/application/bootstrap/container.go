@@ -74,11 +74,17 @@ func (a *App) Run(ctx context.Context) error {
 		defer cancel()
 		shutdownErr := a.httpServer.Shutdown(shutdownCtx)
 
-		rabbitErr := a.rabbitMQ.Close()
+		var rabbitErr error
+		if a.rabbitMQ != nil {
+			rabbitErr = a.rabbitMQ.Close()
+		}
 
-		disconnectCtx, disconnectCancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer disconnectCancel()
-		disconnectErr := a.mongo.Disconnect(disconnectCtx)
+		var disconnectErr error
+		if a.mongo != nil {
+			disconnectCtx, disconnectCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer disconnectCancel()
+			disconnectErr = a.mongo.Disconnect(disconnectCtx)
+		}
 
 		if shutdownErr != nil {
 			return shutdownErr

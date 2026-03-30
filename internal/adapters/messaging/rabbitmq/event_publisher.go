@@ -71,6 +71,10 @@ func NewPublisher(url, exchange, queue, routingKey string) (*Publisher, error) {
 }
 
 func (p *Publisher) PublishOrderStatusChanged(ctx context.Context, event order.StatusChangedEvent) error {
+	if p == nil || p.channel == nil {
+		return fmt.Errorf("publish status changed event: publisher channel is not initialized")
+	}
+
 	body, err := json.Marshal(toStatusChangedPayload(event))
 	if err != nil {
 		return fmt.Errorf("marshal status changed payload: %w", err)
