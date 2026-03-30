@@ -16,6 +16,7 @@ import (
 type OrderApplication interface {
 	CreateOrder(ctx context.Context, customerID string, items []order.Item) (*order.Order, error)
 	GetOrderByID(ctx context.Context, id string) (*order.Order, error)
+	ListOrdersByStatus(ctx context.Context, status order.Status) ([]*order.Order, error)
 	UpdateOrderStatus(ctx context.Context, id string, next order.Status) (*order.Order, error)
 }
 
@@ -105,6 +106,27 @@ func (h *OrderHandler) GetOrderByID(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, toOrderResponse(entity))
+}
+
+func (h *OrderHandler) ListOrdersByStatus(c *gin.Context) {
+	status := order.Status(strings.TrimSpace(c.Query("status")))
+	if !status.IsValid() {
+		writeError(c, http.StatusBadRequest, "invalid_argument", "invalid status")
+		return
+	}
+
+	entities, err := h.service.ListOrdersByStatus(c.Request.Context(), status)
+	if err != nil {
+		writeAppError(c, err)
+		return
+	}
+
+	response := make([]orderResponse, 0, len(entities))
+	for _, entity := range entities {
+		response = append(response, toOrderResponse(entity))
+	}
+
+	c.JSON(http.StatusOK, response)
 }
 
 func (h *OrderHandler) UpdateOrderStatus(c *gin.Context) {

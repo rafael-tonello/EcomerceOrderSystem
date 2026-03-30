@@ -13,6 +13,7 @@ import (
 type mockRepository struct {
 	createFn       func(ctx context.Context, entity *order.Order) error
 	getByIDFn      func(ctx context.Context, id string) (*order.Order, error)
+	listByStatusFn func(ctx context.Context, status order.Status) ([]*order.Order, error)
 	updateStatusFn func(ctx context.Context, id string, newStatus order.Status, updatedAt time.Time) (*order.Order, error)
 }
 
@@ -26,6 +27,13 @@ func (m *mockRepository) Create(ctx context.Context, entity *order.Order) error 
 func (m *mockRepository) GetByID(ctx context.Context, id string) (*order.Order, error) {
 	if m.getByIDFn != nil {
 		return m.getByIDFn(ctx, id)
+	}
+	return nil, nil
+}
+
+func (m *mockRepository) ListByStatus(ctx context.Context, status order.Status) ([]*order.Order, error) {
+	if m.listByStatusFn != nil {
+		return m.listByStatusFn(ctx, status)
 	}
 	return nil, nil
 }
@@ -184,5 +192,30 @@ func TestGetOrderByID_RepositoryReturnsGenericError(t *testing.T) {
 	_, err := svc.GetOrderByID(context.Background(), "order-1")
 	if !apperrors.IsCode(err, apperrors.CodeInternal) {
 		t.Fatalf("expected internal code, got %v", err)
+	}
+}
+
+func TestListOrdersByStatus_Success(t *testing.T) {
+	repo := &mockRepository{
+		listByStatusFn: func(context.Context, order.Status) ([]*order.Order, error) {
+			return []*order.Order{{ID: "o1", Status: order.StatusCreated}}, nil
+		},
+	}
+
+	svc := NewOrderService(repo, &mockPublisher{}, time.Now)
+	orders, err := svc.ListOrdersByStatus(context.Background(), order.StatusCreated)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(orders) != 1 || orders[0].ID != "o1" {
+		t.Fatalf("unexpected orders result: %+v", orders)
+	}
+}
+
+func TestListOrdersByStatus_InvalidStatus(t *testing.T) {
+	svc := NewOrderService(&mockRepository{}, &mockPublisher{}, time.Now)
+	_, err := svc.ListOrdersByStatus(context.Background(), order.Status("bad"))
+	if !apperrors.IsCode(err, apperrors.CodeInvalidArgument) {
+		t.Fatalf("expected invalid_argument code, got %v", err)
 	}
 }

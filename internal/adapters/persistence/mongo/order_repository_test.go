@@ -80,6 +80,15 @@ func TestUpdateStatusInvalidID(t *testing.T) {
 	}
 }
 
+func TestListByStatusInvalidStatus(t *testing.T) {
+	repo := &OrderRepository{}
+
+	_, err := repo.ListByStatus(context.Background(), order.Status("bad"))
+	if !apperrors.IsCode(err, apperrors.CodeInvalidArgument) {
+		t.Fatalf("expected invalid argument, got %v", err)
+	}
+}
+
 func TestCreateNilEntity(t *testing.T) {
 	repo := &OrderRepository{}
 	err := repo.Create(context.Background(), nil)

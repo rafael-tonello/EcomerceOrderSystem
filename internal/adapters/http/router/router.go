@@ -19,6 +19,7 @@ func New(orderHandler *handlers.OrderHandler) *gin.Engine {
 
 	if orderHandler != nil {
 		engine.POST("/orders", orderHandler.CreateOrder)
+		engine.GET("/orders", orderHandler.ListOrdersByStatus)
 		engine.GET("/orders/:id", orderHandler.GetOrderByID)
 		engine.PATCH("/orders/:id/status", orderHandler.UpdateOrderStatus)
 	}

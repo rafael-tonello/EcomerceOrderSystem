@@ -19,6 +19,7 @@ import (
 type stubOrderService struct {
 	createFn func(ctx context.Context, customerID string, items []order.Item) (*order.Order, error)
 	getFn    func(ctx context.Context, id string) (*order.Order, error)
+	listFn   func(ctx context.Context, status order.Status) ([]*order.Order, error)
 	updateFn func(ctx context.Context, id string, next order.Status) (*order.Order, error)
 }
 
@@ -34,6 +35,13 @@ func (s *stubOrderService) GetOrderByID(ctx context.Context, id string) (*order.
 		return nil, errors.New("not implemented")
 	}
 	return s.getFn(ctx, id)
+}
+
+func (s *stubOrderService) ListOrdersByStatus(ctx context.Context, status order.Status) ([]*order.Order, error) {
+	if s.listFn == nil {
+		return nil, errors.New("not implemented")
+	}
+	return s.listFn(ctx, status)
 }
 
 func (s *stubOrderService) UpdateOrderStatus(ctx context.Context, id string, next order.Status) (*order.Order, error) {
@@ -143,6 +151,67 @@ func TestGetOrderReturns404WhenNotFound(t *testing.T) {
 
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d", w.Code)
+	}
+}
+
+func TestListOrdersByStatusReturns400ForInvalidStatus(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	r := gin.New()
+	h := NewOrderHandler(&stubOrderService{})
+	r.GET("/orders", h.ListOrdersByStatus)
+
+	req := httptest.NewRequest(http.MethodGet, "/orders?status=bad", nil)
+	w := httptest.NewRecorder()
+
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", w.Code)
+	}
+}
+
+func TestListOrdersByStatusReturns200(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	now := time.Date(2026, 3, 30, 2, 0, 0, 0, time.UTC)
+
+	service := &stubOrderService{
+		listFn: func(_ context.Context, status order.Status) ([]*order.Order, error) {
+			return []*order.Order{{
+				ID:          "507f1f77bcf86cd799439011",
+				CustomerID:  "customer-1",
+				Items:       []order.Item{{SKU: "sku-1", Name: "item-1", Quantity: 1, UnitPrice: 10}},
+				TotalAmount: 10,
+				Status:      status,
+				CreatedAt:   now.Add(-time.Minute),
+				UpdatedAt:   now,
+			}}, nil
+		},
+	}
+
+	r := gin.New()
+	h := NewOrderHandler(service)
+	r.GET("/orders", h.ListOrdersByStatus)
+
+	req := httptest.NewRequest(http.MethodGet, "/orders?status=created", nil)
+	w := httptest.NewRecorder()
+
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", w.Code)
+	}
+
+	var resp []map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+
+	if len(resp) != 1 {
+		t.Fatalf("expected one order, got %d", len(resp))
+	}
+	if resp[0]["status"] != "created" {
+		t.Fatalf("expected created status, got %v", resp[0]["status"])
 	}
 }
 

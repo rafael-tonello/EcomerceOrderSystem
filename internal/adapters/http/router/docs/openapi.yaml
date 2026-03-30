@@ -22,6 +22,31 @@ paths:
                 status: ok
                 service: orders-api
   /orders:
+    get:
+      summary: List orders by status
+      tags: [Orders]
+      parameters:
+        - in: query
+          name: status
+          required: true
+          schema:
+            type: string
+            enum: [created, processing, shipped, delivered]
+      responses:
+        '200':
+          description: Orders filtered by status.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrderResponse'
+        '400':
+          description: Invalid status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     post:
       summary: Create order
       tags: [Orders]

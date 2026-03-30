@@ -93,6 +93,40 @@ func (r *OrderRepository) GetByID(ctx context.Context, id string) (*order.Order,
 	return entity, nil
 }
 
+func (r *OrderRepository) ListByStatus(ctx context.Context, status order.Status) ([]*order.Order, error) {
+	if !status.IsValid() {
+		return nil, apperrors.InvalidArgument("invalid status", order.ErrInvalidStatus)
+	}
+
+	opts := options.Find().SetSort(bson.D{{Key: "updated_at", Value: -1}})
+	cursor, err := r.collection.Find(ctx, bson.M{"status": string(status)}, opts)
+	if err != nil {
+		return nil, apperrors.Internal("failed to list orders by status", err)
+	}
+	defer cursor.Close(ctx)
+
+	results := make([]*order.Order, 0)
+	for cursor.Next(ctx) {
+		var doc orderDocument
+		if err := cursor.Decode(&doc); err != nil {
+			return nil, apperrors.Internal("failed to decode order", err)
+		}
+
+		entity, err := toDomainOrder(doc)
+		if err != nil {
+			return nil, err
+		}
+
+		results = append(results, entity)
+	}
+
+	if err := cursor.Err(); err != nil {
+		return nil, apperrors.Internal("failed to iterate orders", err)
+	}
+
+	return results, nil
+}
+
 func (r *OrderRepository) UpdateStatus(ctx context.Context, id string, newStatus order.Status, updatedAt time.Time) (*order.Order, error) {
 	objectID, err := primitive.ObjectIDFromHex(id)
 	if err != nil {

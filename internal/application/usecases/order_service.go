@@ -54,6 +54,23 @@ func (s *OrderService) GetOrderByID(ctx context.Context, id string) (*order.Orde
 	return entity, nil
 }
 
+func (s *OrderService) ListOrdersByStatus(ctx context.Context, status order.Status) ([]*order.Order, error) {
+	if !status.IsValid() {
+		return nil, apperrors.InvalidArgument("invalid status", order.ErrInvalidStatus)
+	}
+
+	entities, err := s.repo.ListByStatus(ctx, status)
+	if err != nil {
+		return nil, mapRepositoryError(err)
+	}
+
+	if entities == nil {
+		return make([]*order.Order, 0), nil
+	}
+
+	return entities, nil
+}
+
 func (s *OrderService) UpdateOrderStatus(ctx context.Context, id string, next order.Status) (*order.Order, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, apperrors.InvalidArgument("order id is required", nil)
