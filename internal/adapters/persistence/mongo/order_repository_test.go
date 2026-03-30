@@ -79,3 +79,19 @@ func TestUpdateStatusInvalidID(t *testing.T) {
 		t.Fatalf("expected invalid argument, got %v", err)
 	}
 }
+
+func TestCreateNilEntity(t *testing.T) {
+	repo := &OrderRepository{}
+	err := repo.Create(context.Background(), nil)
+	if !apperrors.IsCode(err, apperrors.CodeInvalidArgument) {
+		t.Fatalf("expected invalid argument, got %v", err)
+	}
+}
+
+func TestCreateInvalidProvidedID(t *testing.T) {
+	repo := &OrderRepository{}
+	err := repo.Create(context.Background(), &order.Order{ID: "invalid-id", CustomerID: "c1"})
+	if !apperrors.IsCode(err, apperrors.CodeInvalidArgument) {
+		t.Fatalf("expected invalid argument, got %v", err)
+	}
+}

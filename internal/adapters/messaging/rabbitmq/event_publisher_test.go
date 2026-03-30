@@ -1,6 +1,8 @@
 package rabbitmq
 
 import (
+	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,5 +38,37 @@ func TestToStatusChangedPayload(t *testing.T) {
 	}
 	if payload.TraceID != "trace-1" {
 		t.Fatalf("unexpected trace id: %s", payload.TraceID)
+	}
+}
+
+func TestToStatusChangedPayloadZeroTimeFallback(t *testing.T) {
+	payload := toStatusChangedPayload(order.StatusChangedEvent{EventType: "order.status_changed", OrderID: "id-1"})
+	if payload.ChangedAt == "" {
+		t.Fatalf("expected non-empty changed_at")
+	}
+}
+
+func TestNewPublisherFailsForInvalidURL(t *testing.T) {
+	_, err := NewPublisher("://bad-url", "ex", "q", "rk")
+	if err == nil {
+		t.Fatalf("expected dial error")
+	}
+}
+
+func TestPublishOrderStatusChangedFailsWithoutChannel(t *testing.T) {
+	pub := &Publisher{}
+	err := pub.PublishOrderStatusChanged(context.Background(), order.StatusChangedEvent{EventType: "order.status_changed"})
+	if err == nil {
+		t.Fatalf("expected publish error")
+	}
+	if !strings.Contains(err.Error(), "publisher channel is not initialized") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestCloseNilPublisher(t *testing.T) {
+	var pub *Publisher
+	if err := pub.Close(); err != nil {
+		t.Fatalf("expected nil error, got %v", err)
 	}
 }

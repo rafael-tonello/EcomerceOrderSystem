@@ -158,3 +158,31 @@ func TestUpdateOrderStatus_PublishFailure(t *testing.T) {
 		t.Fatalf("err code mismatch: %v", err)
 	}
 }
+
+func TestGetOrderByID_RepositoryReturnsAppError(t *testing.T) {
+	repo := &mockRepository{
+		getByIDFn: func(context.Context, string) (*order.Order, error) {
+			return nil, apperrors.NotFound("order not found", nil)
+		},
+	}
+
+	svc := NewOrderService(repo, &mockPublisher{}, time.Now)
+	_, err := svc.GetOrderByID(context.Background(), "order-1")
+	if !apperrors.IsCode(err, apperrors.CodeNotFound) {
+		t.Fatalf("expected not_found code, got %v", err)
+	}
+}
+
+func TestGetOrderByID_RepositoryReturnsGenericError(t *testing.T) {
+	repo := &mockRepository{
+		getByIDFn: func(context.Context, string) (*order.Order, error) {
+			return nil, errors.New("db timeout")
+		},
+	}
+
+	svc := NewOrderService(repo, &mockPublisher{}, time.Now)
+	_, err := svc.GetOrderByID(context.Background(), "order-1")
+	if !apperrors.IsCode(err, apperrors.CodeInternal) {
+		t.Fatalf("expected internal code, got %v", err)
+	}
+}
