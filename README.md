@@ -170,6 +170,17 @@ Request example:
 }
 ```
 
+## Swagger / OpenAPI
+
+- OpenAPI spec: GET /openapi.yaml
+- Swagger UI: GET /swagger
+
+After starting the API, open:
+
+- http://localhost:8080/swagger
+
+Swagger UI is configured to load the local spec from `/openapi.yaml`.
+
 ## Quick API Test Scripts
 
 You can use helper scripts in `scripts/apitestsutils/`:

@@ -13,6 +13,9 @@ func New(orderHandler *handlers.OrderHandler) *gin.Engine {
 
 	healthHandler := handlers.NewHealthHandler()
 	engine.GET("/health", healthHandler.Handle)
+	engine.GET("/openapi.yaml", openAPISpecHandler)
+	engine.GET("/swagger", swaggerUIHandler)
+	engine.GET("/swagger/", swaggerUIHandler)
 
 	if orderHandler != nil {
 		engine.POST("/orders", orderHandler.CreateOrder)
