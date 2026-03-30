@@ -28,6 +28,7 @@ Allowed transitions:
 
 - Go 1.23
 - Gin
+- Vue 3 + Vite
 - MongoDB 7
 - RabbitMQ 3 (management image)
 - Docker + Docker Compose
@@ -36,6 +37,7 @@ Allowed transitions:
 
 ```text
 cmd/api/                               # Application entrypoint
+cmd/notify-consumer/                   # Terminal consumer for RabbitMQ notifications
 internal/domain/order/                 # Domain model and business rules
 internal/application/usecases/         # Application services
 internal/application/ports/            # Hexagonal ports
@@ -43,6 +45,7 @@ internal/adapters/http/                # Gin handlers, router, middleware
 internal/adapters/persistence/mongo/   # MongoDB repository adapter
 internal/adapters/messaging/rabbitmq/  # RabbitMQ publisher adapter
 internal/config/                       # Environment-driven config
+UI/                                    # Vue.js user interface
 scripts/apitestsutils/                 # Curl helper scripts
 scripts/coverage_gate.sh               # Coverage gate script
 ```
@@ -64,6 +67,10 @@ Main variables from `.env.example`:
 
 - APP_ENV
 - APP_PORT
+- UI_PORT
+- VITE_API_BASE_PATH
+- VITE_API_PROXY_TARGET
+- VITE_NOTIFY_REFRESH_MS
 - MONGO_PORT
 - MONGO_DATABASE
 - MONGO_ROOT_USERNAME
@@ -84,7 +91,7 @@ Main variables from `.env.example`:
 docker compose -f docker-compose.yml up -d mongo rabbitmq
 ```
 
-2. Start all services (app + MongoDB + RabbitMQ):
+2. Start all services (app + UI + MongoDB + RabbitMQ):
 
 ```bash
 docker compose -f docker-compose.yml up -d --build
@@ -108,7 +115,13 @@ Expected body:
 {"service":"orders-api","status":"ok"}
 ```
 
-5. Stop all services:
+5. Open the UI:
+
+```text
+http://localhost:5173
+```
+
+6. Stop all services:
 
 ```bash
 docker compose -f docker-compose.yml down
@@ -158,6 +171,10 @@ Request example:
 
 - GET /orders/:id
 
+### List Orders By Status
+
+- GET /orders?status={created|processing|shipped|delivered}
+
 ### Update Order Status
 
 - PATCH /orders/:id/status
@@ -180,6 +197,47 @@ After starting the API, open:
 - http://localhost:8080/swagger
 
 Swagger UI is configured to load the local spec from `/openapi.yaml`.
+
+## Vue UI
+
+The UI is served by the `ui` service and lives entirely under `UI/`.
+
+Supported flows:
+
+- Create order
+- Get order by ID
+- Update order status
+- List orders by status
+
+Runtime behavior:
+
+- The UI calls `/api/*` paths.
+- Vite proxy forwards `/api` to the backend (`app:8080` in Docker).
+- This avoids browser CORS issues in local development.
+
+## Notify Viewer
+
+The same UI app includes a passive notify viewer screen for wallboard/full-screen usage.
+
+- Viewer URL: `http://localhost:5173/viewer`
+- No user controls in viewer mode
+- Auto-refresh polls order updates using status-filter endpoints
+- Refresh interval is configurable with `VITE_NOTIFY_REFRESH_MS` (default `8000` ms)
+
+## Terminal Notification Consumer
+
+You can run a simple terminal-based Go consumer that listens to the same RabbitMQ notification queue:
+
+```bash
+go run ./cmd/notify-consumer
+```
+
+Expected behavior:
+
+- Connects to RabbitMQ using `RABBITMQ_URL`
+- Ensures exchange/queue/binding exist
+- Consumes queue messages and prints status-changed notifications to stdout
+- Stops gracefully on Ctrl+C
 
 ## Quick API Test Scripts
 
