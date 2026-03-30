@@ -201,6 +201,115 @@ button.secondary {
   letter-spacing: 0.04em;
 }
 
+.viewer-link {
+  color: #8c2f16;
+  font-weight: 700;
+  width: fit-content;
+}
+
+.viewer-page {
+  min-height: 100vh;
+  padding: 24px;
+  display: grid;
+  grid-template-rows: auto auto auto 1fr;
+  gap: 16px;
+  background:
+    radial-gradient(circle at 10% 10%, #ffe1ba 0%, transparent 40%),
+    radial-gradient(circle at 80% 0%, #f7d1b4 0%, transparent 35%),
+    linear-gradient(165deg, #fff5df, #fffdf5);
+}
+
+.viewer-header h1 {
+  margin: 0;
+  font-size: clamp(1.9rem, 3vw, 2.8rem);
+}
+
+.viewer-header p {
+  margin: 6px 0 0;
+  color: #5e554a;
+}
+
+.viewer-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.metric-card {
+  border: 1px solid #dbc9b2;
+  border-radius: 16px;
+  padding: 12px;
+  background: #fff9ed;
+}
+
+.metric-card h2 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.metric-card p {
+  margin: 6px 0 0;
+  font-size: 1.8rem;
+  font-weight: 700;
+}
+
+.viewer-meta {
+  margin: 0;
+  color: #5e554a;
+}
+
+.viewer-error {
+  color: #b62f31;
+}
+
+.viewer-feed {
+  display: grid;
+  gap: 10px;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.viewer-row {
+  border: 1px solid #dbc9b2;
+  border-radius: 14px;
+  padding: 12px;
+  background: #fffef9;
+  display: grid;
+  grid-template-columns: 2fr 1fr 2fr;
+  align-items: center;
+  gap: 12px;
+}
+
+.viewer-row h3,
+.viewer-row p {
+  margin: 0;
+}
+
+.viewer-status {
+  justify-self: center;
+  border-radius: 999px;
+  padding: 6px 10px;
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.viewer-status[data-status="created"] {
+  background: #ffe4a4;
+}
+
+.viewer-status[data-status="processing"] {
+  background: #ffd7ca;
+}
+
+.viewer-status[data-status="shipped"] {
+  background: #cde7ff;
+}
+
+.viewer-status[data-status="delivered"] {
+  background: #d3f0d8;
+}
+
 @media (min-width: 900px) {
   .panel.create {
     grid-column: span 12;
@@ -217,6 +326,18 @@ button.secondary {
   .field.half,
   .field.third {
     grid-column: span 12;
+  }
+
+  .viewer-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .viewer-row {
+    grid-template-columns: 1fr;
+  }
+
+  .viewer-status {
+    justify-self: start;
   }
 }
 

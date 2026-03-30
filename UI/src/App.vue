@@ -1,7 +1,9 @@
 <script setup>
-import { computed, reactive, ref } from "vue";
+import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
 
 const apiBasePath = import.meta.env.VITE_API_BASE_PATH || "/api";
+const viewerRefreshMs = Number(import.meta.env.VITE_NOTIFY_REFRESH_MS || 8000);
+const viewerMode = ref(isViewerMode());
 
 const createForm = reactive({
   customerId: "customer-123",
@@ -47,6 +49,15 @@ const feedbackType = reactive({
 
 const lastOrder = ref(null);
 const listedOrders = ref([]);
+const viewerOrders = ref([]);
+
+const viewerState = reactive({
+  loading: false,
+  error: "",
+  lastRefresh: ""
+});
+
+let viewerTimer = null;
 
 const statusOptions = ["created", "processing", "shipped", "delivered"];
 
@@ -57,6 +68,43 @@ const lastStatus = computed(() => {
 
   return lastOrder.value.status || "unknown";
 });
+
+const viewerCounts = computed(() => {
+  const counts = {
+    created: 0,
+    processing: 0,
+    shipped: 0,
+    delivered: 0
+  };
+
+  for (const entity of viewerOrders.value) {
+    if (counts[entity.status] !== undefined) {
+      counts[entity.status] += 1;
+    }
+  }
+
+  return counts;
+});
+
+const viewerClock = computed(() => {
+  if (!viewerState.lastRefresh) {
+    return "waiting first refresh";
+  }
+  return new Date(viewerState.lastRefresh).toLocaleTimeString();
+});
+
+function isViewerMode() {
+  if (typeof window === "undefined") {
+    return false;
+  }
+
+  if (window.location.pathname === "/viewer") {
+    return true;
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  return params.get("mode") === "viewer";
+}
 
 function setNotice(area, message, type = "ok") {
   feedback[area] = message;
@@ -197,14 +245,101 @@ function clearListedOrders() {
   listedOrders.value = [];
   setNotice("list", "List cleared.", "ok");
 }
+
+function sortByLatestUpdateDesc(rows) {
+  return rows.sort((a, b) => {
+    const aTime = Date.parse(a.updated_at || a.created_at || 0);
+    const bTime = Date.parse(b.updated_at || b.created_at || 0);
+    return bTime - aTime;
+  });
+}
+
+async function refreshViewer() {
+  viewerState.loading = true;
+  viewerState.error = "";
+
+  try {
+    const grouped = await Promise.all(
+      statusOptions.map((status) => request(`/orders?status=${encodeURIComponent(status)}`, { method: "GET" }))
+    );
+
+    const flattened = grouped.flatMap((entries) => (Array.isArray(entries) ? entries : []));
+    viewerOrders.value = sortByLatestUpdateDesc(flattened).slice(0, 50);
+    viewerState.lastRefresh = new Date().toISOString();
+  } catch (error) {
+    viewerState.error = error.message;
+  } finally {
+    viewerState.loading = false;
+  }
+}
+
+onMounted(() => {
+  if (!viewerMode.value) {
+    return;
+  }
+
+  refreshViewer();
+  viewerTimer = setInterval(refreshViewer, viewerRefreshMs);
+});
+
+onUnmounted(() => {
+  if (viewerTimer) {
+    clearInterval(viewerTimer);
+  }
+});
 </script>
 
 <template>
-  <main class="page">
+  <main v-if="viewerMode" class="viewer-page">
+    <header class="viewer-header">
+      <h1>Orders Notify Viewer</h1>
+      <p>Passive monitoring screen. Refresh interval: {{ Math.floor(viewerRefreshMs / 1000) }}s</p>
+      <p>Last refresh: {{ viewerClock }}</p>
+    </header>
+
+    <section class="viewer-metrics">
+      <article class="metric-card">
+        <h2>Created</h2>
+        <p>{{ viewerCounts.created }}</p>
+      </article>
+      <article class="metric-card">
+        <h2>Processing</h2>
+        <p>{{ viewerCounts.processing }}</p>
+      </article>
+      <article class="metric-card">
+        <h2>Shipped</h2>
+        <p>{{ viewerCounts.shipped }}</p>
+      </article>
+      <article class="metric-card">
+        <h2>Delivered</h2>
+        <p>{{ viewerCounts.delivered }}</p>
+      </article>
+    </section>
+
+    <p v-if="viewerState.loading" class="viewer-meta">Refreshing feed...</p>
+    <p v-if="viewerState.error" class="viewer-meta viewer-error">{{ viewerState.error }}</p>
+
+    <section class="viewer-feed">
+      <article v-for="entry in viewerOrders" :key="entry.id" class="viewer-row">
+        <div>
+          <h3>{{ entry.customer_id }}</h3>
+          <p>{{ entry.id }}</p>
+        </div>
+        <div class="viewer-status" :data-status="entry.status">{{ entry.status }}</div>
+        <div>
+          <p>Total: {{ entry.total_amount }}</p>
+          <p>Updated: {{ entry.updated_at }}</p>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <main v-else class="page">
     <section class="hero">
       <h1>Orders Console</h1>
       <p>Simple UI for create, lookup, and status updates over the Orders API.</p>
       <div class="status-badge">Current status: {{ lastStatus }}</div>
+      <a class="viewer-link" href="/viewer" target="_blank" rel="noreferrer">Open notify viewer</a>
     </section>
 
     <section class="grid">
